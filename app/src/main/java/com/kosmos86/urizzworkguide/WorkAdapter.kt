@@ -1,0 +1,95 @@
+package com.kosmos86.urizzworkguide
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import java.util.Locale
+
+sealed class Row {
+    data class Header(val title: String) : Row()
+    data class WorkRow(val work: Work, val qty: Double) : Row()
+}
+
+class WorkAdapter(private val listener: Listener) :
+    RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    interface Listener {
+        fun onQtyClicked(workId: Long, delta: Int)
+        fun onFavoriteClicked(workId: Long)
+    }
+
+    private val rows = mutableListOf<Row>()
+
+    fun submit(newRows: List<Row>) {
+        rows.clear()
+        rows.addAll(newRows)
+        notifyDataSetChanged()
+    }
+
+    override fun getItemViewType(position: Int) =
+        if (rows[position] is Row.Header) 0 else 1
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inflater = LayoutInflater.from(parent.context)
+        return if (viewType == 0) {
+            HeaderHolder(inflater.inflate(R.layout.item_group_header, parent, false))
+        } else {
+            WorkHolder(inflater.inflate(R.layout.item_work, parent, false))
+        }
+    }
+
+    override fun getItemCount() = rows.size
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val row = rows[position]) {
+            is Row.Header -> (holder as HeaderHolder).bind(row)
+            is Row.WorkRow -> (holder as WorkHolder).bind(row, listener)
+        }
+    }
+
+    class HeaderHolder(view: View) : RecyclerView.ViewHolder(view) {
+        fun bind(header: Row.Header) {
+            (itemView as TextView).text = header.title
+        }
+    }
+
+    class WorkHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val code: TextView = view.findViewById(R.id.text_code)
+        private val name: TextView = view.findViewById(R.id.text_name)
+        private val hours: TextView = view.findViewById(R.id.text_hours)
+        private val star: ImageButton = view.findViewById(R.id.button_star)
+        private val qty: TextView = view.findViewById(R.id.text_qty)
+
+        fun bind(row: Row.WorkRow, listener: Listener) {
+            code.text = row.work.code
+            name.text = row.work.name
+            hours.text = String.format(Locale.forLanguageTag("ru"), "%.2f ч", row.work.hours)
+            star.setImageResource(
+                if (row.work.isFavorite) R.drawable.ic_star_filled else R.drawable.ic_star_empty
+            )
+            qty.text = formatQty(row.qty)
+
+            itemView.findViewById<Button>(R.id.button_plus).setOnClickListener {
+                listener.onQtyClicked(row.work.id, +1)
+            }
+            itemView.findViewById<Button>(R.id.button_minus).setOnClickListener {
+                listener.onQtyClicked(row.work.id, -1)
+            }
+            star.setOnClickListener { listener.onFavoriteClicked(row.work.id) }
+        }
+    }
+}
+
+private fun formatQty(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toInt().toString()
+    } else {
+        String.format(Locale.forLanguageTag("ru"), "%.1f", value)
+    }
+}
+
+
