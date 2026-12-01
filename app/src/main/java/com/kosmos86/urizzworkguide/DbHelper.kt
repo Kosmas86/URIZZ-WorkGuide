@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 class DbHelper(context: Context) :
-    SQLiteOpenHelper(context, "workguide.db", null, 1) {
+    SQLiteOpenHelper(context, "workguide.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -16,7 +16,8 @@ class DbHelper(context: Context) :
                 name TEXT NOT NULL,
                 hours REAL NOT NULL,
                 is_favorite INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL DEFAULT 0
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                instruction TEXT
             )"""
         )
         db.execSQL(
@@ -42,13 +43,64 @@ class DbHelper(context: Context) :
         seedWorks(db)
     }
 
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            // Очень старая база: пересоздаём целиком (схема уже с instruction)
+            db.execSQL("DROP TABLE IF EXISTS day_works")
+            db.execSQL("DROP TABLE IF EXISTS days")
+            db.execSQL("DROP TABLE IF EXISTS works")
+            onCreate(db)
+            return
+        }
+        if (oldVersion < 3) {
+            // Добавляем колонку инструкций, не теряя сохранённые дни
+            db.execSQL("ALTER TABLE works ADD COLUMN instruction TEXT")
+        }
+    }
+
     private fun seedWorks(db: SQLiteDatabase) {
+        // (код, название, часы) в порядке групп: ЮЛ, ФЛ, ПУ
         val seed = listOf(
+            Triple("ЮЛ.01", "Экспресс проверка ПУ", 0.52),
+            Triple("ЮЛ.02.01", "Проверка (допуск, ограничение по заявке) 1ф ПУ", 1.20),
+            Triple("ЮЛ.02.02", "Проверка (допуск, ограничение по заявке) 1ф ПУ, второй и более ПУ в строении", 0.77),
+            Triple("ЮЛ.03.01", "Проверка (допуск) 3ф ПУ с представителем потребителя", 1.83),
+            Triple("ЮЛ.03.02", "Проверка (допуск) 3ф ПУ с представителем потребителя, второй и более ПУ в строении", 1.40),
+            Triple("ЮЛ.04.01", "Проверка (допуск) 3ф ПУ (бригада)", 1.33),
+            Triple("ЮЛ.04.02", "Проверка (допуск) 3ф ПУ (бригада) второй и более ПР в строении", 0.90),
+            Triple("ЮЛ.05", "Оформление акта о неучтенном потреблении", 1.82),
+            Triple("ЮЛ.06", "Оформление бездоговорного потребления", 2.42),
+            Triple("ЮЛ.07", "Возобновление ЭЭ", 0.91),
+            Triple("ЮЛ.08", "Ограничение за дебиторскую задолженность", 1.21),
+            Triple("ЮЛ.09", "Снятие контрольных показаний, 1 строение 1 работа", 0.44),
+            Triple("ЮЛ.10", "Программирование ПУ (в офисе, в поле)", 0.73),
+            Triple("ЮЛ.11", "Устранение сбоя АСКУЭ (Опт, ЮЛ, ТП, ОДПУ)", 1.48),
             Triple("ФЛ.01", "Экспресс проверка ПУ", 0.24),
             Triple("ФЛ.02", "Проверка (допуск) ПУ электроэнергии (ИЖФ)", 0.89),
             Triple("ФЛ.03", "Проверка (допуск, ограничение по заявке) ПУ электроэнергии (МКД)", 0.71),
             Triple("ФЛ.04", "Снятие контрольных показаний (ИЖФ)", 0.4),
-            Triple("ФЛ.05.01", "Снятие контрольных показаний (МКД)", 0.18)
+            Triple("ФЛ.05.01", "Снятие контрольных показаний (МКД)", 0.18),
+            Triple("ФЛ.05.02", "Снятие контрольных показаний (МКД) второй и более ПУ в помещении", 0.08),
+            Triple("ФЛ.06", "Обследование «проблемных» потребителей", 1.48),
+            Triple("ФЛ.07", "Проверка перед отключением ИЖД", 0.52),
+            Triple("ФЛ.08", "Проверка самовольного подключения (в случае отсутствия подключения)", 0.48),
+            Triple("ФЛ.09", "Оформление акта о несанкционированном вмешательстве, о подключении до учета", 1.30),
+            Triple("ФЛ.10", "Оформление бездоговорного потребления", 1.53),
+            Triple("ФЛ.11", "Ограничение ЭЭ за дебиторскую задолженность (бригада)", 1.21),
+            Triple("ФЛ.12", "Возобновление ЭЭ", 0.74),
+            Triple("ФЛ.20", "Устранение сбоя АСКУЭ ИПУ ФЛ", 0.98),
+            Triple("ПУ.01", "Предмонтажное обследование точек учета", 1.14),
+            Triple("ПУ.02.01", "Замена/установка 1ф ПУ, установлен в квартире или закрытом тамбуре", 1.33),
+            Triple("ПУ.02.02", "Замена/установка 1ф ПУ, установлен в щите на лестничной площадке", 1.14),
+            Triple("ПУ.02.03", "Замена/установка 1ф ПУ, работы в «запакованных» МКД по заявке от УК", 0.89),
+            Triple("ПУ.03.01", "Замена/установка 3ф ПУ, физические лица", 2.00),
+            Triple("ПУ.03.02", "Замена/установка 3ф ПУ, юридические лица, ОДПУ", 2.22),
+            Triple("ПУ.04", "Замена/монтаж 3ф ПУ трансформаторного включения с заменой (установкой) ТТ", 3.64),
+            Triple("ПУ.05", "Замена/монтаж ТТ (без замены/установки ПУ)", 0.74),
+            Triple("ПУ.06", "Выверка схемы МКД (определение потребителей, подключенных до и после ОДПУ)", 1.11),
+            Triple("ПУ.07", "Монтаж шкафа учета для установки приборов учета", 2.22),
+            Triple("ПУ.08", "Установка модема с антенной в щиток с подключением одного ПУ", 1.23),
+            Triple("ПУ.09", "Установка модема с антенной в щиток с подключением двух ПУ", 1.78)
         )
         seed.forEachIndexed { index, (code, name, hours) ->
             val cv = ContentValues().apply {
@@ -59,10 +111,6 @@ class DbHelper(context: Context) :
             }
             db.insert("works", null, cv)
         }
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // пока пусто: версия базы 1
     }
 
     fun getAllWorks(): List<Work> {
@@ -92,6 +140,35 @@ class DbHelper(context: Context) :
             put("is_favorite", if (favorite) 1 else 0)
         }
         writableDatabase.update("works", cv, "id = ?", arrayOf(workId.toString()))
+    }
+
+    fun getWorkById(id: Long): Work? {
+        readableDatabase.rawQuery(
+            "SELECT id, code, name, hours, is_favorite, sort_order FROM works WHERE id = ?",
+            arrayOf(id.toString())
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return Work(
+                    id = cursor.getLong(0),
+                    code = cursor.getString(1),
+                    name = cursor.getString(2),
+                    hours = cursor.getDouble(3),
+                    isFavorite = cursor.getInt(4) == 1,
+                    sortOrder = cursor.getInt(5)
+                )
+            }
+        }
+        return null
+    }
+
+    fun getInstruction(workId: Long): String? {
+        readableDatabase.rawQuery(
+            "SELECT instruction FROM works WHERE id = ?",
+            arrayOf(workId.toString())
+        ).use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0)
+        }
+        return null
     }
 
     fun getDayQuantities(date: String): Map<Long, Double> {
@@ -179,5 +256,5 @@ class DbHelper(context: Context) :
             db.endTransaction()
         }
     }
-
 }
+

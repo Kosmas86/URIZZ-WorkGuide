@@ -20,6 +20,7 @@ class WorkAdapter(private val listener: Listener) :
     interface Listener {
         fun onQtyClicked(workId: Long, delta: Int)
         fun onFavoriteClicked(workId: Long)
+        fun onInfoClicked(workId: Long)
     }
 
     private val rows = mutableListOf<Row>()
@@ -79,6 +80,9 @@ class WorkAdapter(private val listener: Listener) :
             itemView.findViewById<Button>(R.id.button_minus).setOnClickListener {
                 listener.onQtyClicked(row.work.id, -1)
             }
+            itemView.findViewById<Button>(R.id.button_info).setOnClickListener {
+                listener.onInfoClicked(row.work.id)
+            }
             star.setOnClickListener { listener.onFavoriteClicked(row.work.id) }
         }
     }
@@ -91,5 +95,6 @@ private fun formatQty(value: Double): String {
         String.format(Locale.forLanguageTag("ru"), "%.1f", value)
     }
 }
+
 
 

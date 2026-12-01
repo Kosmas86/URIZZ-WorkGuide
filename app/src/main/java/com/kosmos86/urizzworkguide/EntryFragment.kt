@@ -2,6 +2,7 @@ package com.kosmos86.urizzworkguide
 
 import android.app.DatePickerDialog
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -84,8 +85,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
 
     private fun setupStatusSpinner(view: View) {
         val spinner = view.findViewById<Spinner>(R.id.spinner_status)
-        // Пока список пуст — показываем только заглушку. Когда STATUS_OPTIONS
-        // наполнится, заглушка останется первым пунктом
         val items = listOf(STATUS_PLACEHOLDER) + STATUS_OPTIONS
         spinner.adapter = ArrayAdapter(
             requireContext(),
@@ -141,6 +140,23 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         else -> "Производственный участок"
     }
 
+    private fun currentRate(): Double {
+        val prefs = requireActivity()
+            .getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
+        val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
+        val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
+        val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
+        return if (monthHours > 0) salary / monthHours * multiplier else 0.0
+    }
+
+    private fun totalHours(): Double {
+        var total = 0.0
+        db.getAllWorks().forEach { work ->
+            total += work.hours * (quantities[work.id] ?: 0.0)
+        }
+        return total
+    }
+
     private fun rebuild() {
         val query = editSearch.text.toString().trim().lowercase(Locale.forLanguageTag("ru"))
         val all = db.getAllWorks()
@@ -159,7 +175,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
 
         val rows = mutableListOf<Row>()
 
-        // В режиме «Все работы» без поиска — блок избранного сверху
         if (groupFilter == 0 && query.isEmpty()) {
             val favorites = filtered.filter { it.isFavorite }
             if (favorites.isNotEmpty()) {
@@ -181,22 +196,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     }
 
     private fun updateTotals() {
-        var totalHours = 0.0
-        db.getAllWorks().forEach { work ->
-            totalHours += work.hours * (quantities[work.id] ?: 0.0)
-        }
-
-        textTotalHours.text = String.format(Locale.forLanguageTag("ru"), "Часы: %.2f", totalHours)
-
-        val prefs = requireActivity()
-            .getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
-        val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
-        val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
-        val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
-        val rate = if (monthHours > 0) salary / monthHours * multiplier else 0.0
-
+        textTotalHours.text =
+            String.format(Locale.forLanguageTag("ru"), "Часы: %.2f", totalHours())
         textTotalEarnings.text =
-            String.format(Locale.forLanguageTag("ru"), "Заработок: %,.0f ₽", totalHours * rate)
+            String.format(Locale.forLanguageTag("ru"), "Заработок: %,.0f ₽", totalHours() * currentRate())
     }
 
     override fun onQtyClicked(workId: Long, delta: Int) {
@@ -211,19 +214,13 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         rebuild()
     }
 
+    override fun onInfoClicked(workId: Long) {
+        val intent = Intent(requireContext(), WorkInfoActivity::class.java)
+        intent.putExtra(WorkInfoActivity.EXTRA_WORK_ID, workId)
+        startActivity(intent)
+    }
+
     private fun saveDay() {
-        var totalHours = 0.0
-        db.getAllWorks().forEach { work ->
-            totalHours += work.hours * (quantities[work.id] ?: 0.0)
-        }
-
-        val prefs = requireActivity()
-            .getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
-        val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
-        val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
-        val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
-        val rate = if (monthHours > 0) salary / monthHours * multiplier else 0.0
-
         val hasAny = quantities.values.any { it > 0.0 }
         if (!hasAny) {
             Toast.makeText(requireContext(), "Отметьте хотя бы одну работу", Toast.LENGTH_SHORT).show()
@@ -238,13 +235,14 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             status = status,
             note = editNote.text.toString(),
             quantities = quantities,
-            totalHours = totalHours,
-            earnings = totalHours * rate
+            totalHours = totalHours(),
+            earnings = totalHours() * currentRate()
         )
 
         Toast.makeText(requireContext(), "День сохранён", Toast.LENGTH_SHORT).show()
     }
 }
+
 
 /*
 Что здесь как работает
