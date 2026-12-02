@@ -46,7 +46,6 @@ class DbHelper(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            // Очень старая база: пересоздаём целиком (схема уже с instruction и overtime)
             db.execSQL("DROP TABLE IF EXISTS day_works")
             db.execSQL("DROP TABLE IF EXISTS days")
             db.execSQL("DROP TABLE IF EXISTS works")
@@ -61,9 +60,7 @@ class DbHelper(context: Context) :
         }
     }
 
-
     private fun seedWorks(db: SQLiteDatabase) {
-        // (код, название, часы) в порядке групп: ЮЛ, ФЛ, ПУ
         val seed = listOf(
             Triple("ЮЛ.01", "Экспресс проверка ПУ", 0.52),
             Triple("ЮЛ.02.01", "Проверка (допуск, ограничение по заявке) 1ф ПУ", 1.20),
@@ -208,7 +205,6 @@ class DbHelper(context: Context) :
         return null
     }
 
-
     fun saveDay(
         date: String,
         status: String,
@@ -266,5 +262,71 @@ class DbHelper(context: Context) :
         }
     }
 
-}
+    fun getAllDays(): List<DayRecord> {
+        val list = mutableListOf<DayRecord>()
+        readableDatabase.rawQuery(
+            "SELECT id, date, status, note, total_hours, earnings, overtime_hours FROM days ORDER BY date DESC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    DayRecord(
+                        id = cursor.getLong(0),
+                        date = cursor.getString(1),
+                        status = cursor.getString(2),
+                        note = cursor.getString(3) ?: "",
+                        totalHours = cursor.getDouble(4),
+                        earnings = cursor.getDouble(5),
+                        overtimeHours = cursor.getDouble(6)
+                    )
+                )
+            }
+        }
+        return list
+    }
 
+    fun getDayWorks(dayId: Long): List<DayWorkLine> {
+        val list = mutableListOf<DayWorkLine>()
+        readableDatabase.rawQuery(
+            """SELECT w.id, w.code, w.name, w.hours, w.is_favorite, w.sort_order, dw.qty
+               FROM day_works dw JOIN works w ON w.id = dw.work_id
+               WHERE dw.day_id = ? ORDER BY w.sort_order ASC""",
+            arrayOf(dayId.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    DayWorkLine(
+                        work = Work(
+                            id = cursor.getLong(0),
+                            code = cursor.getString(1),
+                            name = cursor.getString(2),
+                            hours = cursor.getDouble(3),
+                            isFavorite = cursor.getInt(4) == 1,
+                            sortOrder = cursor.getInt(5)
+                        ),
+                        qty = cursor.getDouble(6)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun deleteDay(date: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val id = readableDatabase.rawQuery(
+                "SELECT id FROM days WHERE date = ?", arrayOf(date)
+            ).use { if (it.moveToFirst()) it.getLong(0) else -1L }
+            if (id != -1L) {
+                db.delete("day_works", "day_id = ?", arrayOf(id.toString()))
+                db.delete("days", "id = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+}

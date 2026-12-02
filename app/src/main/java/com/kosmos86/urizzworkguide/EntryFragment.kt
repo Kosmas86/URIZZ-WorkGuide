@@ -28,12 +28,11 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     private lateinit var textDate: TextView
     private lateinit var editSearch: EditText
     private lateinit var editNote: EditText
-    private lateinit var textTotalHours: TextView
-    private lateinit var textTotalEarnings: TextView
     private lateinit var textNorm: TextView
     private lateinit var textOvertime: TextView
     private lateinit var textDayBalance: TextView
-
+    private lateinit var textTotalHours: TextView
+    private lateinit var textTotalEarnings: TextView
 
     private val dateIso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val dateRu = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("ru"))
@@ -58,11 +57,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         editSearch = view.findViewById(R.id.edit_search)
         editNote = view.findViewById(R.id.edit_note)
         textTotalHours = view.findViewById(R.id.text_total_hours)
-        textTotalEarnings = view.findViewById(R.id.text_total_earnings)
         textNorm = view.findViewById(R.id.text_norm)
         textOvertime = view.findViewById(R.id.text_overtime)
         textDayBalance = view.findViewById(R.id.text_day_balance)
-
+        textTotalEarnings = view.findViewById(R.id.text_total_earnings)
 
         val recycler = view.findViewById<RecyclerView>(R.id.recycler_works)
         adapter = WorkAdapter(this)
@@ -79,6 +77,9 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
+
+        // Пришли из «Истории» с конкретной датой — открываем её
+        arguments?.getString("edit_date")?.let { selectedDate = it }
 
         loadDay()
         rebuild()
@@ -131,13 +132,21 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         else -> "Производственный участок"
     }
 
+    private fun settingsPrefs() =
+        requireActivity().getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
+
     private fun currentRate(): Double {
-        val prefs = requireActivity()
-            .getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = settingsPrefs()
         val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
         val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
         val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
         return if (monthHours > 0) salary / monthHours * multiplier else 0.0
+    }
+
+    private fun shiftHours(): Double {
+        val value = settingsPrefs()
+            .getString(SettingsFragment.KEY_SHIFT_HOURS, "8")?.replace(',', '.')?.toDoubleOrNull()
+        return if (value != null && value > 0) value else 8.0
     }
 
     private fun totalHours(): Double {
@@ -165,7 +174,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         }
 
         val rows = mutableListOf<Row>()
-        // Блок избранного показываем только в режиме «Все работы» без поиска
         val showFavoritesBlock = groupFilter == 0 && query.isEmpty()
 
         if (showFavoritesBlock) {
@@ -176,7 +184,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             }
         }
 
-        // Чтобы работа не дублировалась: из групп исключаем уже показанное избранное
         val rest = if (showFavoritesBlock) filtered.filterNot { it.isFavorite } else filtered
 
         val order = listOf("Юридические лица", "Физические лица", "Производственный участок")
@@ -189,14 +196,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         view?.findViewById<TextView>(R.id.text_empty)?.visibility =
             if (rows.isEmpty()) View.VISIBLE else View.GONE
         updateTotals()
-    }
-
-
-    private fun shiftHours(): Double {
-        val prefs = requireActivity()
-            .getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(SettingsFragment.KEY_SHIFT_HOURS, "8")
-            ?.replace(',', '.')?.toDoubleOrNull() ?: 8.0
     }
 
     private fun updateTotals() {
@@ -245,6 +244,11 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             String.format(loc, "Заработок: %,.0f ₽", total * rate)
     }
 
+    private fun formatQty(value: Double): String {
+        val loc = Locale.forLanguageTag("ru")
+        return if (value % 1.0 == 0.0) value.toInt().toString()
+        else String.format(loc, "%.1f", value)
+    }
 
     override fun onQtyClicked(workId: Long, delta: Int) {
         val newValue = ((quantities[workId] ?: 0.0) + delta).coerceAtLeast(0.0)
@@ -279,7 +283,8 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             note = editNote.text.toString(),
             quantities = quantities,
             totalHours = totalHours(),
-            earnings = totalHours() * currentRate()
+            earnings = totalHours() * currentRate(),
+            overtimeHours = overtime
         )
 
         Toast.makeText(requireContext(), "День сохранён", Toast.LENGTH_SHORT).show()

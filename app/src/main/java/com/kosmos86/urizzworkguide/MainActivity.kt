@@ -1,5 +1,6 @@
 package com.kosmos86.urizzworkguide
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
@@ -14,7 +15,16 @@ class MainActivity : AppCompatActivity() {
         val nav = findViewById<BottomNavigationView>(R.id.bottom_nav)
 
         if (savedInstanceState == null) {
-            replaceFragment(HomeFragment())
+            val editDate = intent.getStringExtra("edit_date")
+            if (editDate != null) {
+                // Редактирование дня из истории: открываем «Внести» на нужной дате
+                nav.selectedItemId = R.id.nav_entry
+                val fragment = EntryFragment()
+                fragment.arguments = Bundle().apply { putString("edit_date", editDate) }
+                replaceFragment(fragment)
+            } else {
+                replaceFragment(HomeFragment())
+            }
         }
 
         nav.setOnItemSelectedListener { item ->
@@ -34,3 +44,4 @@ class MainActivity : AppCompatActivity() {
             .commit()
     }
 }
+

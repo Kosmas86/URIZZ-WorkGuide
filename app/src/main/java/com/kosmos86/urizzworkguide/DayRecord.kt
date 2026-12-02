@@ -9,3 +9,8 @@ data class DayRecord(
     val earnings: Double,
     val overtimeHours: Double = 0.0
 )
+
+data class DayWorkLine(
+    val work: Work,
+    val qty: Double
+)
