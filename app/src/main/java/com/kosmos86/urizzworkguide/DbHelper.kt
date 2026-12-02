@@ -312,6 +312,9 @@ class DbHelper(context: Context) :
         return list
     }
 
+    /*Замечу на будущее: когда дойдём до синхронизации с сервером, кнопка «Удалить» станет важным
+    элементом — удалять день нужно и на сервере. */
+
     fun deleteDay(date: String) {
         val db = writableDatabase
         db.beginTransaction()
