@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 class DbHelper(context: Context) :
-    SQLiteOpenHelper(context, "workguide.db", null, 3) {
+    SQLiteOpenHelper(context, "workguide.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -27,7 +27,8 @@ class DbHelper(context: Context) :
                 status TEXT NOT NULL,
                 note TEXT,
                 total_hours REAL NOT NULL DEFAULT 0,
-                earnings REAL NOT NULL DEFAULT 0
+                earnings REAL NOT NULL DEFAULT 0,
+                overtime_hours REAL NOT NULL DEFAULT 0
             )"""
         )
         db.execSQL(
@@ -45,7 +46,7 @@ class DbHelper(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            // Очень старая база: пересоздаём целиком (схема уже с instruction)
+            // Очень старая база: пересоздаём целиком (схема уже с instruction и overtime)
             db.execSQL("DROP TABLE IF EXISTS day_works")
             db.execSQL("DROP TABLE IF EXISTS days")
             db.execSQL("DROP TABLE IF EXISTS works")
@@ -53,10 +54,13 @@ class DbHelper(context: Context) :
             return
         }
         if (oldVersion < 3) {
-            // Добавляем колонку инструкций, не теряя сохранённые дни
             db.execSQL("ALTER TABLE works ADD COLUMN instruction TEXT")
         }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE days ADD COLUMN overtime_hours REAL NOT NULL DEFAULT 0")
+        }
     }
+
 
     private fun seedWorks(db: SQLiteDatabase) {
         // (код, название, часы) в порядке групп: ЮЛ, ФЛ, ПУ
@@ -186,7 +190,7 @@ class DbHelper(context: Context) :
 
     fun getDay(date: String): DayRecord? {
         readableDatabase.rawQuery(
-            "SELECT id, date, status, note, total_hours, earnings FROM days WHERE date = ?",
+            "SELECT id, date, status, note, total_hours, earnings, overtime_hours FROM days WHERE date = ?",
             arrayOf(date)
         ).use { cursor ->
             if (cursor.moveToFirst()) {
@@ -196,12 +200,14 @@ class DbHelper(context: Context) :
                     status = cursor.getString(2),
                     note = cursor.getString(3) ?: "",
                     totalHours = cursor.getDouble(4),
-                    earnings = cursor.getDouble(5)
+                    earnings = cursor.getDouble(5),
+                    overtimeHours = cursor.getDouble(6)
                 )
             }
         }
         return null
     }
+
 
     fun saveDay(
         date: String,
@@ -209,7 +215,8 @@ class DbHelper(context: Context) :
         note: String,
         quantities: Map<Long, Double>,
         totalHours: Double,
-        earnings: Double
+        earnings: Double,
+        overtimeHours: Double = 0.0
     ): Long {
         val db = writableDatabase
         db.beginTransaction()
@@ -225,6 +232,7 @@ class DbHelper(context: Context) :
                     put("note", note)
                     put("total_hours", totalHours)
                     put("earnings", earnings)
+                    put("overtime_hours", overtimeHours)
                 }
                 db.update("days", cv, "id = ?", arrayOf(existingId.toString()))
                 db.delete("day_works", "day_id = ?", arrayOf(existingId.toString()))
@@ -236,6 +244,7 @@ class DbHelper(context: Context) :
                     put("note", note)
                     put("total_hours", totalHours)
                     put("earnings", earnings)
+                    put("overtime_hours", overtimeHours)
                 }
                 dayId = db.insert("days", null, cv)
             }
@@ -256,5 +265,6 @@ class DbHelper(context: Context) :
             db.endTransaction()
         }
     }
+
 }
 

@@ -30,6 +30,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     private lateinit var editNote: EditText
     private lateinit var textTotalHours: TextView
     private lateinit var textTotalEarnings: TextView
+    private lateinit var textNorm: TextView
+    private lateinit var textOvertime: TextView
+    private lateinit var textDayBalance: TextView
+
 
     private val dateIso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val dateRu = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("ru"))
@@ -55,6 +59,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         editNote = view.findViewById(R.id.edit_note)
         textTotalHours = view.findViewById(R.id.text_total_hours)
         textTotalEarnings = view.findViewById(R.id.text_total_earnings)
+        textNorm = view.findViewById(R.id.text_norm)
+        textOvertime = view.findViewById(R.id.text_overtime)
+        textDayBalance = view.findViewById(R.id.text_day_balance)
+
 
         val recycler = view.findViewById<RecyclerView>(R.id.recycler_works)
         adapter = WorkAdapter(this)
@@ -184,12 +192,59 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     }
 
 
-    private fun updateTotals() {
-        textTotalHours.text =
-            String.format(Locale.forLanguageTag("ru"), "Часы: %.2f", totalHours())
-        textTotalEarnings.text =
-            String.format(Locale.forLanguageTag("ru"), "Заработок: %,.0f ₽", totalHours() * currentRate())
+    private fun shiftHours(): Double {
+        val prefs = requireActivity()
+            .getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(SettingsFragment.KEY_SHIFT_HOURS, "8")
+            ?.replace(',', '.')?.toDoubleOrNull() ?: 8.0
     }
+
+    private fun updateTotals() {
+        val loc = Locale.forLanguageTag("ru")
+        val shift = shiftHours()
+        val rate = currentRate()
+        val total = totalHours()
+
+        val normHours = minOf(total, shift)
+        val overtime = (total - shift).coerceAtLeast(0.0)
+        val deficit = (shift - total).coerceAtLeast(0.0)
+
+        textTotalHours.text = String.format(loc, "Часы: %.2f", total)
+
+        textNorm.text = if (deficit > 0) {
+            String.format(
+                loc, "Норма: %.2f ч — %,.0f ₽ (недобор %.2f ч = −%,.0f ₽)",
+                normHours, normHours * rate, deficit, deficit * rate
+            )
+        } else {
+            String.format(loc, "Норма: %.2f ч — %,.0f ₽", normHours, normHours * rate)
+        }
+        textNorm.setTextColor(if (deficit > 0) 0xFFD32F2F.toInt() else 0xFF388E3C.toInt())
+
+        textOvertime.text = if (overtime > 0) {
+            String.format(loc, "Переработка: %.2f ч — +%,.0f ₽", overtime, overtime * rate)
+        } else {
+            "Переработка: нет"
+        }
+        textOvertime.setTextColor(if (overtime > 0) 0xFF388E3C.toInt() else 0xFF757575.toInt())
+
+        val balance = rate * (total - shift)
+        textDayBalance.text = String.format(
+            loc, "Итог дня: %s%,.0f ₽",
+            if (balance >= 0) "+" else "−", kotlin.math.abs(balance)
+        )
+        textDayBalance.setTextColor(
+            when {
+                balance > 0 -> 0xFF388E3C.toInt()
+                balance < 0 -> 0xFFD32F2F.toInt()
+                else -> 0xFF757575.toInt()
+            }
+        )
+
+        textTotalEarnings.text =
+            String.format(loc, "Заработок: %,.0f ₽", total * rate)
+    }
+
 
     override fun onQtyClicked(workId: Long, delta: Int) {
         val newValue = ((quantities[workId] ?: 0.0) + delta).coerceAtLeast(0.0)
@@ -215,6 +270,8 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             Toast.makeText(requireContext(), "Отметьте хотя бы одну работу", Toast.LENGTH_SHORT).show()
             return
         }
+
+        val overtime = (totalHours() - shiftHours()).coerceAtLeast(0.0)
 
         db.saveDay(
             date = selectedDate,

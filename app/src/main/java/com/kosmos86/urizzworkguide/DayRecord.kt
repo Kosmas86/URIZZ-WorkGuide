@@ -6,5 +6,6 @@ data class DayRecord(
     val status: String,
     val note: String,
     val totalHours: Double,
-    val earnings: Double
+    val earnings: Double,
+    val overtimeHours: Double = 0.0
 )
