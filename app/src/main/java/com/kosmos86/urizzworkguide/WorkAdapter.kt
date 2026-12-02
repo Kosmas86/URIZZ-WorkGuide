@@ -3,7 +3,6 @@ package com.kosmos86.urizzworkguide
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
@@ -60,29 +59,30 @@ class WorkAdapter(private val listener: Listener) :
 
     class WorkHolder(view: View) : RecyclerView.ViewHolder(view) {
         private val code: TextView = view.findViewById(R.id.text_code)
-        private val name: TextView = view.findViewById(R.id.text_name)
-        private val hours: TextView = view.findViewById(R.id.text_hours)
+        private val name: TextView = view.findViewById(R.id.text_work_name)
         private val star: ImageButton = view.findViewById(R.id.button_star)
         private val qty: TextView = view.findViewById(R.id.text_qty)
+        private val info: TextView = view.findViewById(R.id.text_info)
+        private val minus: TextView = view.findViewById(R.id.text_minus)
 
         fun bind(row: Row.WorkRow, listener: Listener) {
-            code.text = row.work.code
+            code.text = String.format(
+                Locale.forLanguageTag("ru"), "%s · %.2f ч", row.work.code, row.work.hours
+            )
             name.text = row.work.name
-            hours.text = String.format(Locale.forLanguageTag("ru"), "%.2f ч", row.work.hours)
             star.setImageResource(
                 if (row.work.isFavorite) R.drawable.ic_star_filled else R.drawable.ic_star_empty
             )
             qty.text = formatQty(row.qty)
 
-            itemView.findViewById<Button>(R.id.button_plus).setOnClickListener {
+            // Тап по названию добавляет одну работу
+            name.setOnClickListener {
                 listener.onQtyClicked(row.work.id, +1)
             }
-            itemView.findViewById<Button>(R.id.button_minus).setOnClickListener {
+            minus.setOnClickListener {
                 listener.onQtyClicked(row.work.id, -1)
             }
-            itemView.findViewById<Button>(R.id.button_info).setOnClickListener {
-                listener.onInfoClicked(row.work.id)
-            }
+            info.setOnClickListener { listener.onInfoClicked(row.work.id) }
             star.setOnClickListener { listener.onFavoriteClicked(row.work.id) }
         }
     }
@@ -95,6 +95,5 @@ private fun formatQty(value: Double): String {
         String.format(Locale.forLanguageTag("ru"), "%.1f", value)
     }
 }
-
 
 

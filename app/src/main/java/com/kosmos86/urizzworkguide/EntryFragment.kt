@@ -22,12 +22,6 @@ import java.util.Locale
 
 class EntryFragment : Fragment(), WorkAdapter.Listener {
 
-    companion object {
-        // Варианты статуса дня: пока пусто — добавим позже одним списком
-        val STATUS_OPTIONS = listOf<String>()
-        const val STATUS_PLACEHOLDER = "Не выбран"
-    }
-
     private lateinit var db: DbHelper
     private lateinit var adapter: WorkAdapter
 
@@ -67,7 +61,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         recycler.layoutManager = LinearLayoutManager(requireContext())
         recycler.adapter = adapter
 
-        setupStatusSpinner(view)
         setupGroupSpinner(view)
 
         view.findViewById<Button>(R.id.button_pick_date).setOnClickListener { pickDate() }
@@ -81,16 +74,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
 
         loadDay()
         rebuild()
-    }
-
-    private fun setupStatusSpinner(view: View) {
-        val spinner = view.findViewById<Spinner>(R.id.spinner_status)
-        val items = listOf(STATUS_PLACEHOLDER) + STATUS_OPTIONS
-        spinner.adapter = ArrayAdapter(
-            requireContext(),
-            android.R.layout.simple_spinner_dropdown_item,
-            items
-        )
     }
 
     private fun setupGroupSpinner(view: View) {
@@ -174,8 +157,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         }
 
         val rows = mutableListOf<Row>()
+        // Блок избранного показываем только в режиме «Все работы» без поиска
+        val showFavoritesBlock = groupFilter == 0 && query.isEmpty()
 
-        if (groupFilter == 0 && query.isEmpty()) {
+        if (showFavoritesBlock) {
             val favorites = filtered.filter { it.isFavorite }
             if (favorites.isNotEmpty()) {
                 rows.add(Row.Header("★ ИЗБРАННЫЕ"))
@@ -183,8 +168,11 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             }
         }
 
+        // Чтобы работа не дублировалась: из групп исключаем уже показанное избранное
+        val rest = if (showFavoritesBlock) filtered.filterNot { it.isFavorite } else filtered
+
         val order = listOf("Юридические лица", "Физические лица", "Производственный участок")
-        val groups = filtered.groupBy { groupName(it.code) }
+        val groups = rest.groupBy { groupName(it.code) }
         order.forEach { group ->
             groups[group]?.forEach { rows.add(Row.WorkRow(it, quantities[it.id] ?: 0.0)) }
         }
@@ -194,6 +182,7 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             if (rows.isEmpty()) View.VISIBLE else View.GONE
         updateTotals()
     }
+
 
     private fun updateTotals() {
         textTotalHours.text =
@@ -227,12 +216,9 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             return
         }
 
-        val status = if (STATUS_OPTIONS.isEmpty()) "" else
-            view?.findViewById<Spinner>(R.id.spinner_status)?.selectedItem?.toString() ?: ""
-
         db.saveDay(
             date = selectedDate,
-            status = status,
+            status = "",
             note = editNote.text.toString(),
             quantities = quantities,
             totalHours = totalHours(),
@@ -242,15 +228,3 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         Toast.makeText(requireContext(), "День сохранён", Toast.LENGTH_SHORT).show()
     }
 }
-
-
-/*
-Что здесь как работает
-Счётчики «−» и «+» меняют количество повторений работы; часы и заработок внизу пересчитываются
-сразу, ставка берётся из ваших настроек. Сохранение поверх: если день с этой датой уже сохранён —
-новая запись заменит старую, а не задублируется. Повторное открытие того же дня подгружает всё,
-что в него внесено. Избранное: звёздочка сохраняется в базе, в режиме «Все работы» избранные
-поднимаются наверх под заголовком «★ ИЗБРАННЫЕ». Статус дня: спиннер есть, хранится в базе,
-но вариантов пока нет — потом просто впишете их в STATUS_OPTIONS, и всё заработает без правок elsewhere.
-Поиск работает и по названию, и по коду (можно набрать «ФЛ.05»)
-*/
