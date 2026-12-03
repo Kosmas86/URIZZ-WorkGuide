@@ -135,19 +135,8 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     private fun settingsPrefs() =
         requireActivity().getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun currentRate(): Double {
-        val prefs = settingsPrefs()
-        val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
-        val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
-        val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
-        return if (monthHours > 0) salary / monthHours * multiplier else 0.0
-    }
-
-    private fun shiftHours(): Double {
-        val value = settingsPrefs()
-            .getString(SettingsFragment.KEY_SHIFT_HOURS, "8")?.replace(',', '.')?.toDoubleOrNull()
-        return if (value != null && value > 0) value else 8.0
-    }
+    private fun pay(): PayCalc.Params =
+        PayCalc.fromPrefs(settingsPrefs())
 
     private fun totalHours(): Double {
         var total = 0.0
@@ -200,34 +189,37 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
 
     private fun updateTotals() {
         val loc = Locale.forLanguageTag("ru")
-        val shift = shiftHours()
-        val rate = currentRate()
+        val p = pay()
         val total = totalHours()
 
-        val normHours = minOf(total, shift)
-        val overtime = (total - shift).coerceAtLeast(0.0)
-        val deficit = (shift - total).coerceAtLeast(0.0)
+        val inNorm = minOf(total, p.shiftHours)
+        val over = (total - p.shiftHours).coerceAtLeast(0.0)
+        val deficit = (p.shiftHours - total).coerceAtLeast(0.0)
+
+        val normPay = inNorm * PayCalc.normHour(p)
+        val overPay = over * PayCalc.overHour(p)
+        val gross = normPay + overPay
 
         textTotalHours.text = String.format(loc, "Часы: %.2f", total)
 
         textNorm.text = if (deficit > 0) {
             String.format(
                 loc, "Норма: %.2f ч — %,.0f ₽ (недобор %.2f ч = −%,.0f ₽)",
-                normHours, normHours * rate, deficit, deficit * rate
+                inNorm, normPay, deficit, deficit * PayCalc.normHour(p)
             )
         } else {
-            String.format(loc, "Норма: %.2f ч — %,.0f ₽", normHours, normHours * rate)
+            String.format(loc, "Норма: %.2f ч — %,.0f ₽", inNorm, normPay)
         }
         textNorm.setTextColor(if (deficit > 0) 0xFFD32F2F.toInt() else 0xFF388E3C.toInt())
 
-        textOvertime.text = if (overtime > 0) {
-            String.format(loc, "Переработка: %.2f ч — +%,.0f ₽", overtime, overtime * rate)
+        textOvertime.text = if (over > 0) {
+            String.format(loc, "Переработка: %.2f ч — +%,.0f ₽", over, overPay)
         } else {
             "Переработка: нет"
         }
-        textOvertime.setTextColor(if (overtime > 0) 0xFF388E3C.toInt() else 0xFF757575.toInt())
+        textOvertime.setTextColor(if (over > 0) 0xFF388E3C.toInt() else 0xFF757575.toInt())
 
-        val balance = rate * (total - shift)
+        val balance = overPay - deficit * PayCalc.normHour(p)
         textDayBalance.text = String.format(
             loc, "Итог дня: %s%,.0f ₽",
             if (balance >= 0) "+" else "−", kotlin.math.abs(balance)
@@ -240,9 +232,12 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             }
         )
 
-        textTotalEarnings.text =
-            String.format(loc, "Заработок: %,.0f ₽", total * rate)
+        textTotalEarnings.text = String.format(
+            loc, "Заработок: %,.0f ₽ (на руки %,.0f ₽)",
+            gross, PayCalc.net(p, gross)
+        )
     }
+
 
     private fun formatQty(value: Double): String {
         val loc = Locale.forLanguageTag("ru")
@@ -275,7 +270,7 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             return
         }
 
-        val overtime = (totalHours() - shiftHours()).coerceAtLeast(0.0)
+        val p = pay()
 
         db.saveDay(
             date = selectedDate,
@@ -283,9 +278,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             note = editNote.text.toString(),
             quantities = quantities,
             totalHours = totalHours(),
-            earnings = totalHours() * currentRate(),
-            overtimeHours = overtime
+            earnings = PayCalc.dayGross(p, totalHours()),
+            overtimeHours = (totalHours() - p.shiftHours).coerceAtLeast(0.0)
         )
+
 
         Toast.makeText(requireContext(), "День сохранён", Toast.LENGTH_SHORT).show()
     }

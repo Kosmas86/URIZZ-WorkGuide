@@ -132,19 +132,10 @@ class HomeFragment : Fragment() {
     private fun settingsPrefs() =
         requireActivity().getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun currentRate(): Double {
-        val prefs = settingsPrefs()
-        val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
-        val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
-        val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
-        return if (monthHours > 0) salary / monthHours * multiplier else 0.0
-    }
 
-    private fun shiftHours(): Double {
-        val value = settingsPrefs()
-            .getString(SettingsFragment.KEY_SHIFT_HOURS, "8")?.replace(',', '.')?.toDoubleOrNull()
-        return if (value != null && value > 0) value else 8.0
-    }
+    private fun pay(): PayCalc.Params =
+        PayCalc.fromPrefs(settingsPrefs())
+
 
     private fun render() {
         val loc = Locale.forLanguageTag("ru")
@@ -163,14 +154,12 @@ class HomeFragment : Fragment() {
             return
         }
 
-        val rate = currentRate()
-        val shift = shiftHours()
-
+        val p = pay()
         val income = days.sumOf { it.earnings }
-        val overtime = days.sumOf { (it.totalHours - shift).coerceAtLeast(0.0) }
-        val deficit = days.sumOf { (shift - it.totalHours).coerceAtLeast(0.0) }
-        val loss = deficit * rate
-        val result = income - shift * days.size * rate
+        val overtime = days.sumOf { (it.totalHours - p.shiftHours).coerceAtLeast(0.0) }
+        val deficit = days.sumOf { (p.shiftHours - it.totalHours).coerceAtLeast(0.0) }
+        val loss = deficit * PayCalc.normHour(p)
+        val result = income - days.size * p.shiftHours * PayCalc.normHour(p)
 
         textIncome.text = String.format(loc, "%,.0f ₽", income)
         textLoss.text = String.format(loc, "%,.0f ₽", loss)
@@ -189,5 +178,6 @@ class HomeFragment : Fragment() {
         textOvertime.text = String.format(loc, "%.2f ч", overtime)
         textDaysCount.text = days.size.toString()
     }
+
 }
 

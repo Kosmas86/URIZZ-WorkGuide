@@ -1,5 +1,7 @@
 package com.kosmos86.urizzworkguide
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -24,31 +26,50 @@ class DayDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_day_detail)
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
 
+        // Отступ под статус-бар: контент не заезжает под часы и значки
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
 
         setTitle("День")
 
         val date = intent.getStringExtra(EXTRA_DATE) ?: ""
         val db = DbHelper(this)
-        val loc = Locale.forLanguageTag("ru")
-
         val day = db.getDay(date)
         findViewById<TextView>(R.id.text_detail_date).text = date
 
         if (day != null) {
-            val rate = currentRate()
-            val shift = shiftHours()
-            val normHours = minOf(day.totalHours, shift)
-            val normPay = normHours * rate
+            val p = pay()
+            val loc = Locale.forLanguageTag("ru")
+            val inNorm = minOf(day.totalHours, p.shiftHours)
+            val over = (day.totalHours - p.shiftHours).coerceAtLeast(0.0)
+            val deficit = (p.shiftHours - day.totalHours).coerceAtLeast(0.0)
 
             val totals = StringBuilder()
             totals.append(String.format(loc, "Часы: %.2f", day.totalHours))
-            totals.append(String.format(loc, "\nНорма: %.2f ч из %s — %,.0f ₽", normHours, formatHours(shift), normPay))
-            if (day.overtimeHours > 0) {
-                totals.append(String.format(loc, "\nПереработка: %.2f ч — +%,.0f ₽", day.overtimeHours, day.overtimeHours * rate))
+            totals.append(
+                String.format(
+                    loc, "\nНорма: %.2f ч из %s — %,.0f ₽",
+                    inNorm, formatHours(p.shiftHours), inNorm * PayCalc.normHour(p)
+                )
+            )
+            if (over > 0) {
+                totals.append(
+                    String.format(
+                        loc, "\nПереработка: %.2f ч — +%,.0f ₽",
+                        over, over * PayCalc.overHour(p)
+                    )
+                )
             }
-            totals.append(String.format(loc, "\nИтого: %,.0f ₽", day.earnings))
+            if (deficit > 0) {
+                totals.append(
+                    String.format(
+                        loc, "\nНедобор: %.2f ч — −%,.0f ₽",
+                        deficit, deficit * PayCalc.normHour(p)
+                    )
+                )
+            }
+            totals.append(String.format(loc, "\nИтого начислено: %,.0f ₽", day.earnings))
+            totals.append(String.format(loc, "\nНа руки (−13%%): %,.0f ₽", PayCalc.net(p, day.earnings)))
             findViewById<TextView>(R.id.text_detail_totals).text = totals.toString()
 
             val note = if (day.note.isBlank()) "Примечаний нет" else day.note
@@ -68,19 +89,6 @@ class DayDetailActivity : AppCompatActivity() {
             finish()
         }
 
-        findViewById<Button>(R.id.button_delete_day).setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Удалить день")
-                .setMessage("Удалить все записи за $date?")
-                .setPositiveButton("Удалить") { _, _ ->
-                    db.deleteDay(date)
-                    Toast.makeText(this, "День удалён", Toast.LENGTH_SHORT).show()
-                    finish()
-                }
-                .setNegativeButton("Отмена", null)
-                .show()
-        }
-
         findViewById<Button>(R.id.button_copy_report).setOnClickListener {
             if (lines.isEmpty()) {
                 Toast.makeText(this, "В дне нет работ", Toast.LENGTH_SHORT).show()
@@ -98,42 +106,40 @@ class DayDetailActivity : AppCompatActivity() {
                     .append("\n")
             }
 
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            clipboard.setPrimaryClip(
-                android.content.ClipData.newPlainText("Отчёт", sb.toString())
-            )
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Отчёт", sb.toString()))
             if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
                 Toast.makeText(this, "Отчёт скопирован", Toast.LENGTH_SHORT).show()
             }
         }
 
+        findViewById<Button>(R.id.button_delete_day).setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Удалить день")
+                .setMessage("Удалить все записи за $date?")
+                .setPositiveButton("Удалить") { _, _ ->
+                    db.deleteDay(date)
+                    Toast.makeText(this, "День удалён", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
     }
 
-    private fun formatQty(value: Double): String {
-        val loc = java.util.Locale.forLanguageTag("ru")
-        return if (value % 1.0 == 0.0) value.toInt().toString()
-        else String.format(loc, "%.1f", value)
-    }
-
-
-    private fun currentRate(): Double {
-        val prefs = getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
-        val salary = prefs.getString(SettingsFragment.KEY_SALARY, "28060")?.replace(',', '.')?.toDoubleOrNull() ?: 28060.0
-        val monthHours = prefs.getString(SettingsFragment.KEY_MONTH_HOURS, "164.33")?.replace(',', '.')?.toDoubleOrNull() ?: 164.33
-        val multiplier = prefs.getString(SettingsFragment.KEY_MULTIPLIER, "1.35")?.replace(',', '.')?.toDoubleOrNull() ?: 1.35
-        return if (monthHours > 0) salary / monthHours * multiplier else 0.0
-    }
-
-    private fun shiftHours(): Double {
-        val prefs = getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(SettingsFragment.KEY_SHIFT_HOURS, "8")
-            ?.replace(',', '.')?.toDoubleOrNull() ?: 8.0
-    }
+    private fun pay(): PayCalc.Params =
+        PayCalc.fromPrefs(getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE))
 
     private fun formatHours(value: Double): String {
         val loc = Locale.forLanguageTag("ru")
         return if (value % 1.0 == 0.0) value.toInt().toString()
         else String.format(loc, "%.2f", value)
+    }
+
+    private fun formatQty(value: Double): String {
+        val loc = Locale.forLanguageTag("ru")
+        return if (value % 1.0 == 0.0) value.toInt().toString()
+        else String.format(loc, "%.1f", value)
     }
 
     class LinesAdapter(private val items: List<DayWorkLine>) :
