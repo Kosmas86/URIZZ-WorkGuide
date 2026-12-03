@@ -24,6 +24,8 @@ class DayDetailActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_day_detail)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
+
 
         setTitle("День")
 

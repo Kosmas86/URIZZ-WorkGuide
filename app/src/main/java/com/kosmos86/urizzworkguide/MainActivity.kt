@@ -11,6 +11,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // Отступ под статус-бар: контент не заезжает под часы и значки
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
+
 
         val nav = findViewById<BottomNavigationView>(R.id.bottom_nav)
 

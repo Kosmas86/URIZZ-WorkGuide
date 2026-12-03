@@ -13,6 +13,8 @@ class WorkInfoActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_work_info)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
+
 
         setTitle("Инструкция")
 
