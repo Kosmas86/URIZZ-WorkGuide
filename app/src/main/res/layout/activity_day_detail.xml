@@ -43,15 +43,35 @@
             android:id="@+id/button_edit_day"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
             android:layout_weight="1"
-            android:text="Изменить" />
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Изменить"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/button_copy_report"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Копировать отчёт"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/button_delete_day"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
-            android:text="Удалить" />
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Удалить"
+            android:textSize="12sp" />
     </LinearLayout>
+
 </LinearLayout>
