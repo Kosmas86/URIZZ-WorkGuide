@@ -21,7 +21,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Оклад из Excel, ₽" />
+            android:text="Оклад ₽" />
 
         <EditText
             android:id="@+id/edit_salary"
