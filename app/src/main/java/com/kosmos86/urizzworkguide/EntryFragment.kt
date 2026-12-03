@@ -26,7 +26,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     private lateinit var adapter: WorkAdapter
 
     private lateinit var textDate: TextView
-    private lateinit var editSearch: EditText
     private lateinit var editNote: EditText
     private lateinit var textNorm: TextView
     private lateinit var textOvertime: TextView
@@ -54,13 +53,11 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         db = DbHelper(requireContext())
 
         textDate = view.findViewById(R.id.text_date)
-        editSearch = view.findViewById(R.id.edit_search)
         editNote = view.findViewById(R.id.edit_note)
         textTotalHours = view.findViewById(R.id.text_total_hours)
         textNorm = view.findViewById(R.id.text_norm)
         textOvertime = view.findViewById(R.id.text_overtime)
         textDayBalance = view.findViewById(R.id.text_day_balance)
-        textTotalEarnings = view.findViewById(R.id.text_total_earnings)
 
         val recycler = view.findViewById<RecyclerView>(R.id.recycler_works)
         adapter = WorkAdapter(this)
@@ -72,11 +69,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         view.findViewById<Button>(R.id.button_pick_date).setOnClickListener { pickDate() }
         view.findViewById<Button>(R.id.button_save_day).setOnClickListener { saveDay() }
 
-        editSearch.addTextChangedListener(object : android.text.TextWatcher {
-            override fun afterTextChanged(s: android.text.Editable?) = rebuild()
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
 
         // Пришли из «Истории» с конкретной датой — открываем её
         arguments?.getString("edit_date")?.let { selectedDate = it }
@@ -147,7 +139,6 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
     }
 
     private fun rebuild() {
-        val query = editSearch.text.toString().trim().lowercase(Locale.forLanguageTag("ru"))
         val all = db.getAllWorks()
         var filtered = when (groupFilter) {
             1 -> all.filter { it.code.startsWith("ЮЛ") }
@@ -155,15 +146,10 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
             3 -> all.filter { it.code.startsWith("ПУ") }
             else -> all
         }
-        if (query.isNotEmpty()) {
-            filtered = filtered.filter {
-                it.name.lowercase(Locale.forLanguageTag("ru")).contains(query) ||
-                        it.code.lowercase(Locale.forLanguageTag("ru")).contains(query)
-            }
-        }
 
         val rows = mutableListOf<Row>()
-        val showFavoritesBlock = groupFilter == 0 && query.isEmpty()
+        val showFavoritesBlock = groupFilter == 0
+
 
         if (showFavoritesBlock) {
             val favorites = filtered.filter { it.isFavorite }
@@ -187,6 +173,7 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         updateTotals()
     }
 
+    // На экране внесения показываем только часы: норма, переработка, баланс дня
     private fun updateTotals() {
         val loc = Locale.forLanguageTag("ru")
         val p = pay()
@@ -196,32 +183,29 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
         val over = (total - p.shiftHours).coerceAtLeast(0.0)
         val deficit = (p.shiftHours - total).coerceAtLeast(0.0)
 
-        val normPay = inNorm * PayCalc.normHour(p)
-        val overPay = over * PayCalc.overHour(p)
-        val gross = normPay + overPay
-
         textTotalHours.text = String.format(loc, "Часы: %.2f", total)
 
         textNorm.text = if (deficit > 0) {
             String.format(
-                loc, "Норма: %.2f ч — %,.0f ₽ (недобор %.2f ч = −%,.0f ₽)",
-                inNorm, normPay, deficit, deficit * PayCalc.normHour(p)
+                loc, "Норма: %.2f ч (недобор %.2f ч)",
+                inNorm, deficit
             )
         } else {
-            String.format(loc, "Норма: %.2f ч — %,.0f ₽", inNorm, normPay)
+            String.format(loc, "Норма: %.2f ч", inNorm)
         }
         textNorm.setTextColor(if (deficit > 0) 0xFFD32F2F.toInt() else 0xFF388E3C.toInt())
 
         textOvertime.text = if (over > 0) {
-            String.format(loc, "Переработка: %.2f ч — +%,.0f ₽", over, overPay)
+            String.format(loc, "Переработка: %.2f ч", over)
         } else {
             "Переработка: нет"
         }
         textOvertime.setTextColor(if (over > 0) 0xFF388E3C.toInt() else 0xFF757575.toInt())
 
-        val balance = overPay - deficit * PayCalc.normHour(p)
+        // Баланс дня в часах: переработка плюс, недобор минус
+        val balance = over - deficit
         textDayBalance.text = String.format(
-            loc, "Итог дня: %s%,.0f ₽",
+            loc, "Итог дня: %s%.2f ч",
             if (balance >= 0) "+" else "−", kotlin.math.abs(balance)
         )
         textDayBalance.setTextColor(
@@ -231,12 +215,8 @@ class EntryFragment : Fragment(), WorkAdapter.Listener {
                 else -> 0xFF757575.toInt()
             }
         )
-
-        textTotalEarnings.text = String.format(
-            loc, "Заработок: %,.0f ₽ (на руки %,.0f ₽)",
-            gross, PayCalc.net(p, gross)
-        )
     }
+
 
 
     private fun formatQty(value: Double): String {

@@ -35,15 +35,6 @@
             android:text="Изменить" />
     </LinearLayout>
 
-    <EditText
-        android:id="@+id/edit_search"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:hint="Поиск работы..."
-        android:inputType="text"
-        android:maxLines="1" />
-
     <Spinner
         android:id="@+id/spinner_group"
         android:layout_width="match_parent"
@@ -125,14 +116,6 @@
             android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/text_total_earnings"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Заработок: 0 ₽"
-                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/button_save_day"
